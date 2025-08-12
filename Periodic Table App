@@ -1,0 +1,290 @@
+// src/PeriodicTableApp.jsx
+import React, { useState, useEffect } from 'react';
+
+const REMOTE_JSON =
+  'https://raw.githubusercontent.com/Bowserinator/Periodic-Table-JSON/master/PeriodicTableJSON.json';
+const LOCAL_JSON_PATH = '/PeriodicTableJSON.json';
+
+const categoryColors = {
+  'alkali metal': '#ff4d4d',
+  'alkaline earth metal': '#ffd580',
+  'transition metal': '#ff9933',
+  'post-transition metal': '#b0c4de',
+  metalloid: '#cccc66',
+  nonmetal: '#66cc66',
+  halogen: '#66cccc',
+  'noble gas': '#3399ff',
+  lanthanide: '#ff99cc',
+  actinide: '#cc99ff'
+};
+
+function BohrModel({ shells = [], size = 160, strokeColor = '#fff' }) {
+  const center = size / 2;
+  const maxR = center - 12;
+  const shellCount = Math.max(shells.length, 1);
+  return (
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={{ background: 'transparent' }}>
+      <circle fill="#fff" cx={center} cy={center} r={6} />
+      {shells.map((count, i) => {
+        const r = (maxR * (i + 1)) / shellCount;
+        return (
+          <g key={i}>
+            <circle cx={center} cy={center} r={r} stroke={strokeColor} fill="none" strokeWidth="1" />
+            {Array.from({ length: count }).map((_, j) => {
+              const angle = (2 * Math.PI * j) / Math.max(count, 1);
+              const x = center + r * Math.cos(angle);
+              const y = center + r * Math.sin(angle);
+              return <circle key={j} cx={x} cy={y} r={4} fill="#ffcc00" />;
+            })}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+export default function PeriodicTableApp() {
+  const [elements, setElements] = useState([]);
+  const [selected, setSelected] = useState(null);
+  const [query, setQuery] = useState('');
+  const [error, setError] = useState('');
+  const [formula, setFormula] = useState('');
+  const [molarMass, setMolarMass] = useState(null);
+  const [darkMode, setDarkMode] = useState(true);
+  const [showMoreInfo, setShowMoreInfo] = useState(false);
+  const [electronConfigInput, setElectronConfigInput] = useState('');
+  const [electronConfigResult, setElectronConfigResult] = useState('');
+
+  useEffect(() => {
+    async function load() {
+      try {
+        let res = await fetch(LOCAL_JSON_PATH);
+        if (!res.ok) res = await fetch(REMOTE_JSON);
+        if (!res.ok) throw new Error('Could not fetch element data.');
+        const data = await res.json();
+        setElements(data.elements || data);
+      } catch (err) {
+        console.error(err);
+        setError('Failed to load element data.');
+      }
+    }
+    load();
+  }, []);
+
+  const handleSearchChange = (e) => {
+    const val = e.target.value;
+    setQuery(val);
+    if (!val) return;
+    const lower = val.toLowerCase();
+    const match = elements.find(
+      (el) =>
+        el.symbol.toLowerCase() === lower ||
+        el.name.toLowerCase() === lower ||
+        String(el.number) === val
+    );
+    if (match) setSelected(match);
+  };
+
+  const calculateMolarMass = () => {
+    let total = 0;
+    const matches = formula.match(/[A-Z][a-z]?\d*/g) || [];
+    matches.forEach((m) => {
+      const symbol = m.match(/[A-Z][a-z]?/)[0];
+      const count = parseInt(m.match(/\d+/)?.[0] || '1', 10);
+      const el = elements.find((e) => e.symbol === symbol);
+      if (el) total += el.atomic_mass * count;
+    });
+    setMolarMass(total);
+  };
+
+  const calculateElectronConfig = () => {
+    const num = parseInt(electronConfigInput, 10);
+    const el = elements.find((e) => e.number === num);
+    if (el) {
+      setElectronConfigResult(el.electron_configuration);
+    } else {
+      setElectronConfigResult('No element found for that atomic number.');
+    }
+  };
+
+  const positionedElements = elements.reduce((acc, el) => {
+    if (el.xpos && el.ypos) {
+      acc[`${el.ypos}-${el.xpos}`] = el;
+    }
+    return acc;
+  }, {});
+
+  const bgColor = darkMode ? '#121212' : '#f5f5f5';
+  const textColor = darkMode ? '#fff' : '#000';
+  const bohrStroke = darkMode ? '#fff' : '#000';
+
+  return (
+    <div style={{ background: bgColor, color: textColor, minHeight: '100vh', padding: '10px', fontFamily: 'Arial' }}>
+      {/* Controls */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'center', marginBottom: '10px' }}>
+        <h1 style={{ flex: '1 1 100%' }}>Interactive Periodic Table</h1>
+        <button
+          onClick={() => setDarkMode(!darkMode)}
+          style={{
+            padding: '6px 12px',
+            border: 'none',
+            borderRadius: 4,
+            cursor: 'pointer',
+            background: '#444',
+            color: '#fff'
+          }}
+        >
+          {darkMode ? 'Light Mode' : 'Dark Mode'}
+        </button>
+        <input
+          placeholder="Search by atomic number, symbol or name..."
+          value={query}
+          onChange={handleSearchChange}
+          style={{
+            flex: '1',
+            padding: '8px',
+            borderRadius: 6,
+            border: '1px solid #555',
+            background: darkMode ? '#1f1f1f' : '#fff',
+            color: textColor
+          }}
+        />
+        <div>
+          <input
+            value={formula}
+            onChange={(e) => setFormula(e.target.value)}
+            placeholder="Formula (e.g., H2O)"
+            style={{
+              padding: 6,
+              borderRadius: 4,
+              border: '1px solid #555',
+              background: darkMode ? '#1f1f1f' : '#fff',
+              color: textColor
+            }}
+          />
+          <button
+            onClick={calculateMolarMass}
+            style={{
+              marginLeft: 4,
+              padding: '6px 12px',
+              background: '#3399ff',
+              border: 'none',
+              borderRadius: 4,
+              color: '#fff',
+              cursor: 'pointer'
+            }}
+          >
+            Molar Mass
+          </button>
+          {molarMass !== null && <span> {molarMass.toFixed(2)} g/mol</span>}
+        </div>
+        <div>
+          <input
+            value={electronConfigInput}
+            onChange={(e) => setElectronConfigInput(e.target.value)}
+            placeholder="Atomic #"
+            style={{
+              padding: 6,
+              borderRadius: 4,
+              border: '1px solid #555',
+              background: darkMode ? '#1f1f1f' : '#fff',
+              color: textColor,
+              width: '80px'
+            }}
+          />
+          <button
+            onClick={calculateElectronConfig}
+            style={{
+              marginLeft: 4,
+              padding: '6px 12px',
+              background: '#9933ff',
+              border: 'none',
+              borderRadius: 4,
+              color: '#fff',
+              cursor: 'pointer'
+            }}
+          >
+            Electron Config
+          </button>
+          {electronConfigResult && <span> {electronConfigResult}</span>}
+        </div>
+      </div>
+
+      {/* Periodic Table + Sidebar */}
+      <div style={{ display: 'flex', alignItems: 'flex-start' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(18, 60px)', gap: 4 }}>
+          {Array.from({ length: 10 * 18 }).map((_, idx) => {
+            const row = Math.floor(idx / 18) + 1;
+            const col = (idx % 18) + 1;
+            const el = positionedElements[`${row}-${col}`];
+            if (!el) return <div key={idx}></div>;
+            const bg = categoryColors[el.category] || '#777';
+            return (
+              <div
+                key={el.number}
+                onClick={() => {
+                  setSelected(el);
+                  setShowMoreInfo(false);
+                }}
+                style={{
+                  background: bg,
+                  borderRadius: 8,
+                  padding: 4,
+                  textAlign: 'center',
+                  cursor: 'pointer',
+                  fontSize: 10,
+                  boxShadow: '0 0 8px rgba(0,0,0,0.3)'
+                }}
+              >
+                <div style={{ fontSize: 8 }}>{el.number}</div>
+                <div style={{ fontWeight: 700, fontSize: 14 }}>{el.symbol}</div>
+                <div style={{ fontSize: 7 }}>{el.name}</div>
+                <div style={{ fontSize: 7 }}>{el.atomic_mass?.toFixed(2)}</div>
+              </div>
+            );
+          })}
+        </div>
+
+        {selected && (
+          <div style={{ marginLeft: 20, padding: 12, border: '1px solid #555', borderRadius: 8, background: darkMode ? '#1f1f1f' : '#fff', color: textColor, width: '300px' }}>
+            <h2>
+              {selected.name} ({selected.symbol})
+            </h2>
+            <BohrModel shells={selected.shells || []} size={180} strokeColor={bohrStroke} />
+            <p><strong>Atomic Number:</strong> {selected.number}</p>
+            <p><strong>Atomic Mass:</strong> {selected.atomic_mass}</p>
+            <p><strong>Category:</strong> {selected.category}</p>
+            <p><strong>Phase:</strong> {selected.phase}</p>
+            <p>{selected.summary}</p>
+            <button
+              onClick={() => setShowMoreInfo(!showMoreInfo)}
+              style={{
+                marginTop: 8,
+                padding: '6px 12px',
+                background: '#ff9933',
+                border: 'none',
+                borderRadius: 4,
+                color: '#fff',
+                cursor: 'pointer'
+              }}
+            >
+              {showMoreInfo ? 'Hide' : 'More Info'}
+            </button>
+            {showMoreInfo && (
+              <div style={{ marginTop: 8, fontSize: '0.9em' }}>
+                <p><strong>Boiling Point:</strong> {selected.boil}</p>
+                <p><strong>Melting Point:</strong> {selected.melt}</p>
+                <p><strong>Density:</strong> {selected.density}</p>
+                <p><strong>Discovered By:</strong> {selected.discovered_by}</p>
+                <p><strong>Electron Configuration:</strong> {selected.electron_configuration}</p>
+                <p><strong>Oxidation States:</strong> {selected.oxidation_states}</p>
+                <p><strong>Year Discovered:</strong> {selected.year_discovered}</p>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
